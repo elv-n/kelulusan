@@ -1,7 +1,11 @@
 <?php
 /**
- * Script untuk mengunduh template Excel Import Data Siswa & Nilai
- * Dinamis berdasarkan mapel yang ada di database.
+ * Download Template Excel Multi-Sheet untuk Import Data Siswa & Nilai Sumber
+ * Format Sheet:
+ *  - Data_Siswa (Identitas & Status Kelulusan, TANPA nilai SKL)
+ *  - Semester_1 .. Semester_5 (hanya mapel aktif per semester)
+ *  - Semester_6_PKL (hanya mapel PKL)
+ *  - Nilai_PSAJ (hanya mapel dengan has_psaj = 1)
  */
 
 define('BASE_PATH', dirname(__DIR__));
@@ -13,102 +17,121 @@ AuthMiddleware::check();
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 global $conn;
+$nilaiService = new NilaiService($conn);
 
-// 1. Get Mapel List
-$resMapel = $conn->query("SELECT * FROM skl_mapel ORDER BY urutan ASC");
-$mapels = $resMapel->fetch_all(MYSQLI_ASSOC);
+$jurusanId = isset($_GET['jurusan_id']) && $_GET['jurusan_id'] !== '' ? (int)$_GET['jurusan_id'] : null;
+$jurusanLabel = 'Semua_Jurusan';
+
+if ($jurusanId !== null) {
+    $mapels = $nilaiService->getMapelForJurusan($jurusanId);
+    foreach ($nilaiService->getJurusanList() as $j) {
+        if ((int)$j['id'] === $jurusanId) {
+            $jurusanLabel = $j['kode_jurusan'];
+            break;
+        }
+    }
+} else {
+    $mapels = $nilaiService->getAllMapel();
+}
 
 $spreadsheet = new Spreadsheet();
 
-// ==========================================
-// SHEET 1: Identitas & Nilai SKL
-// ==========================================
-$sheet1 = $spreadsheet->getActiveSheet();
-$sheet1->setTitle('Sheet1');
+// Helper menulis header ke sheet
+$writeHeaders = function ($sheet, array $headers, string $fillRgb) {
+    $colIndex = 1;
+    foreach ($headers as $header) {
+        $colLetter = Coordinate::stringFromColumnIndex($colIndex);
+        $sheet->setCellValue($colLetter . '1', $header);
+        $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        $colIndex++;
+    }
+    $highestCol = $sheet->getHighestColumn();
+    $sheet->getStyle("A1:{$highestCol}1")->applyFromArray([
+        'font' => ['bold' => true],
+        'fill' => [
+            'fillType' => Fill::FILL_SOLID,
+            'startColor' => ['rgb' => $fillRgb],
+        ],
+    ]);
+    $sheet->freezePane('A2');
+};
 
-// Fixed Headers
-$headers1 = [
-    'NISN', 'NIS', 'Nama', 'Tempat Lahir', 'Tanggal Lahir (YYYY-MM-DD)', 
-    'Jenis Kelamin (L/P)', 'Program Keahlian', 'Konsentrasi Keahlian', 'Kelas', 
-    'Nama Ibu', 'Nomor Ijazah', 'Nomor SKL', 'Status Kelulusan (LULUS/TIDAK LULUS/-)', 'Keterangan Status'
+$formatMapelHeader = function (array $m) use ($jurusanId): string {
+    $prefix = ($jurusanId === null && !empty($m['kode_jurusan']))
+        ? '[' . $m['kode_jurusan'] . '] '
+        : '';
+    return $prefix . $m['kode_mapel'] . ' | ' . $m['nama_mapel'];
+};
+
+// ==========================================
+// SHEET 1: Data_Siswa (Identitas & Status Kelulusan)
+// ==========================================
+$sheetSiswa = $spreadsheet->getActiveSheet();
+$sheetSiswa->setTitle('Data_Siswa');
+$headersSiswa = [
+    'NISN',
+    'NIS',
+    'Nama',
+    'Tempat Lahir',
+    'Tanggal Lahir (YYYY-MM-DD)',
+    'Jenis Kelamin (Laki-laki/Perempuan)',
+    'Program Keahlian',
+    'Konsentrasi Keahlian',
+    'Kelas',
+    'Nama Ibu',
+    'Nomor Ijazah',
+    'Status Kelulusan (LULUS/TIDAK LULUS/-)',
+    'Keterangan Status',
 ];
-
-// Mapel Headers (SKL)
-foreach ($mapels as $m) {
-    $headers1[] = $m['nama_mapel'];
-}
-
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-
-// Write headers to Sheet 1
-$colIndex = 1;
-foreach ($headers1 as $header) {
-    $colLetter = Coordinate::stringFromColumnIndex($colIndex);
-    $sheet1->setCellValue($colLetter . '1', $header);
-    $sheet1->getColumnDimension($colLetter)->setAutoSize(true);
-    $colIndex++;
-}
-
-// Style Header Sheet 1
-$highestColumn1 = $sheet1->getHighestColumn();
-$sheet1->getStyle("A1:{$highestColumn1}1")->applyFromArray([
-    'font' => ['bold' => true],
-    'fill' => [
-        'fillType' => Fill::FILL_SOLID,
-        'startColor' => ['rgb' => 'DCE6F1']
-    ]
-]);
-
+$writeHeaders($sheetSiswa, $headersSiswa, 'DCE6F1');
 
 // ==========================================
-// SHEET 2: Nilai Transkrip (S1-S6 + N_PSAJ)
+// SHEET 2..6: Semester_1 s.d. Semester_5
 // ==========================================
-$sheet2 = $spreadsheet->createSheet();
-$sheet2->setTitle('Sheet2');
+for ($sem = 1; $sem <= 5; $sem++) {
+    $sh = $spreadsheet->createSheet();
+    $sh->setTitle('Semester_' . $sem);
+    $headers = ['NISN', 'Nama'];
+    foreach ($mapels as $m) {
+        if (in_array($sem, $m['semesters'], true)) {
+            $headers[] = $formatMapelHeader($m);
+        }
+    }
+    $writeHeaders($sh, $headers, 'E2EFDA');
+}
 
-$headers2 = ['NISN'];
-
-// Mapel Headers (S1-S6 + N_PSAJ)
+// ==========================================
+// SHEET 7: Semester_6_PKL (Hanya Mapel PKL)
+// ==========================================
+$sheetS6 = $spreadsheet->createSheet();
+$sheetS6->setTitle('Semester_6_PKL');
+$headersS6 = ['NISN', 'Nama'];
 foreach ($mapels as $m) {
-    $headers2[] = $m['nama_mapel'] . ' S1';
-    $headers2[] = $m['nama_mapel'] . ' S2';
-    $headers2[] = $m['nama_mapel'] . ' S3';
-    $headers2[] = $m['nama_mapel'] . ' S4';
-    $headers2[] = $m['nama_mapel'] . ' S5';
-    $headers2[] = $m['nama_mapel'] . ' S6';
-    $headers2[] = $m['nama_mapel'] . ' N_PSAJ';
+    if ($m['is_pkl'] === 1 || in_array(6, $m['semesters'], true)) {
+        $headersS6[] = $formatMapelHeader($m);
+    }
 }
+$writeHeaders($sheetS6, $headersS6, 'FFF2CC');
 
-// Write headers to Sheet 2
-$colIndex = 1;
-foreach ($headers2 as $header) {
-    $colLetter = Coordinate::stringFromColumnIndex($colIndex);
-    $sheet2->setCellValue($colLetter . '1', $header);
-    $colIndex++;
+// ==========================================
+// SHEET 8: Nilai_PSAJ (Hanya Mapel Ujian PSAJ)
+// ==========================================
+$sheetPsaj = $spreadsheet->createSheet();
+$sheetPsaj->setTitle('Nilai_PSAJ');
+$headersPsaj = ['NISN', 'Nama'];
+foreach ($mapels as $m) {
+    if ($m['has_psaj'] === 1) {
+        $headersPsaj[] = $formatMapelHeader($m);
+    }
 }
+$writeHeaders($sheetPsaj, $headersPsaj, 'FCE4D6');
 
-// Set auto size only for NISN to avoid huge file, others fixed width
-$sheet2->getColumnDimension('A')->setAutoSize(true);
-
-// Style Header Sheet 2
-$highestColumn2 = $sheet2->getHighestColumn();
-$sheet2->getStyle("A1:{$highestColumn2}1")->applyFromArray([
-    'font' => ['bold' => true],
-    'fill' => [
-        'fillType' => Fill::FILL_SOLID,
-        'startColor' => ['rgb' => 'E2EFDA']
-    ]
-]);
-
-// Set active sheet back to 1
 $spreadsheet->setActiveSheetIndex(0);
 
-// ==========================================
-// Output File
-// ==========================================
-$filename = 'Template_Import_Kelulusan_v2.xlsx';
+$filename = 'Template_Nilai_Sumber_' . $jurusanLabel . '.xlsx';
 
 header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment;filename="' . $filename . '"');

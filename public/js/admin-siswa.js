@@ -56,7 +56,7 @@ document.addEventListener("DOMContentLoaded", function () {
         loadingRow.style.display = "none";
         if (!response.success) {
           tableBody.innerHTML =
-            '<tr><td colspan="8" class="text-center text-red-600 py-4 text-sm">Gagal memuat data</td></tr>';
+            '<tr><td colspan="8" class="text-center text-red-700 py-4 text-sm">Gagal memuat data</td></tr>';
           return;
         }
         renderTable(response.data);
@@ -66,14 +66,14 @@ document.addEventListener("DOMContentLoaded", function () {
       .catch(function (err) {
         loadingRow.style.display = "none";
         tableBody.innerHTML =
-          '<tr><td colspan="8" class="text-center text-red-600 py-4 text-sm">Error: ' + err.message + "</td></tr>";
+          '<tr><td colspan="8" class="text-center text-red-700 py-4 text-sm">Error: ' + err.message + "</td></tr>";
       });
   }
 
   function renderTable(data) {
     if (data.length === 0) {
       tableBody.innerHTML =
-        '<tr><td colspan="8" class="text-center text-gray-400 py-8 text-sm">Tidak ada data ditemukan</td></tr>';
+        '<tr><td colspan="8" class="text-center text-gray-600 py-8 text-sm">Tidak ada data ditemukan</td></tr>';
       return;
     }
 
@@ -85,19 +85,19 @@ document.addEventListener("DOMContentLoaded", function () {
       var rowBg = isLulus ? "" : isTidakLulus ? "bg-red-50" : "bg-amber-50";
 
       html += '<tr class="border-b border-gray-100 hover:bg-gray-50 ' + rowBg + '" id="row-' + s.nisn + '">';
-      html += '<td class="px-3 py-2 text-center text-xs text-gray-400">' + (index + 1) + "</td>";
-      html += '<td class="px-3 py-2 text-sm font-mono text-gray-600">' + escapeHtml(s.nisn) + "</td>";
+      html += '<td class="px-3 py-2 text-center text-xs text-gray-600">' + (index + 1) + "</td>";
+      html += '<td class="px-3 py-2 text-sm font-mono text-gray-700">' + escapeHtml(s.nisn) + "</td>";
       html += '<td class="px-3 py-2 text-sm font-medium text-gray-900">' + escapeHtml(s.nama) + "</td>";
       html +=
-        '<td class="px-3 py-2 text-xs text-gray-500">' +
+        '<td class="px-3 py-2 text-xs text-gray-600">' +
         escapeHtml(s.tempat_lahir) +
         ", " +
         formatDate(s.tanggal_lahir) +
         "</td>";
-      html += '<td class="px-3 py-2 text-left text-xs text-gray-500">' + escapeHtml(s.jenis_kelamin) + "</td>";
-      html += '<td class="px-3 py-2 text-left text-xs text-gray-500">' + escapeHtml(s.program_keahlian) + "</td>";
+      html += '<td class="px-3 py-2 text-left text-xs text-gray-600">' + escapeHtml(s.jenis_kelamin) + "</td>";
+      html += '<td class="px-3 py-2 text-left text-xs text-gray-600">' + escapeHtml(s.program_keahlian) + "</td>";
       html +=
-        '<td class="px-3 py-2 text-left whitespace-nowrap"><span class="inline-block px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600 rounded">' +
+        '<td class="px-3 py-2 text-left whitespace-nowrap"><span class="inline-block px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 rounded-md">' +
         escapeHtml(s.kelas) +
         "</span></td>";
 
@@ -106,7 +106,7 @@ document.addEventListener("DOMContentLoaded", function () {
       html += '<div class="flex flex-col gap-1">';
       html += '<div class="flex items-center gap-2">';
       html +=
-        '<select class="status-select px-2 py-1 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-green-500" data-nisn="' +
+        '<select aria-label="Status kelulusan ' + escapeAttr(s.nama) + '" class="status-select min-h-[36px] px-2.5 py-1 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 focus:ring-2 focus:ring-primary-700 focus:border-primary-700" data-nisn="' +
         s.nisn +
         '" style="width: 140px;">';
       html += '<option value="LULUS"' + (isLulus ? " selected" : "") + ">LULUS</option>";
@@ -122,14 +122,14 @@ document.addEventListener("DOMContentLoaded", function () {
       html += '<div class="ket-wrapper" id="ket-wrap-' + s.nisn + '" style="' + (showKet ? "" : "display:none;") + '">';
       html += '<div class="flex gap-1 items-start">';
       html +=
-        '<textarea class="ket-input flex-1 px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-green-500 resize-y min-h-[32px]" data-nisn="' +
+        '<textarea aria-label="Keterangan status ' + escapeAttr(s.nama) + '" class="ket-input flex-1 px-2.5 py-1.5 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 focus:ring-2 focus:ring-primary-700 focus:border-primary-700 resize-y min-h-[36px]" data-nisn="' +
         s.nisn +
         '" rows="2"';
       html += ' placeholder="Keterangan...">' + escapeHtml(ketValue) + "</textarea>";
       html +=
-        '<button class="ket-save px-2 py-1 border border-gray-300 rounded text-xs text-gray-600 hover:bg-gray-50 h-8" data-nisn="' +
+        '<button class="ket-save min-h-[36px] min-w-[36px] px-2 py-1 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50" data-nisn="' +
         s.nisn +
-        '" type="button" title="Simpan keterangan">';
+        '" type="button" aria-label="Simpan keterangan" title="Simpan keterangan">';
       html += "&#10003;";
       html += "</button>";
       html += "</div></div>";
@@ -301,39 +301,61 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   window.confirmDeleteAll = function () {
-    if (
-      confirm(
-        "PERINGATAN BAHAYA!\n\nApakah Anda yakin ingin MENGHAPUS SEMUA DATA SISWA?\nTindakan ini bersifat permanen dan tidak dapat dibatalkan."
-      )
-    ) {
-      if (confirm("Apakah Anda benar-benar yakin? Semua data akan hilang.")) {
-        tableBody.innerHTML = "";
-        loadingRow.style.display = "";
+    window.showConfirmModal({
+      title: "Hapus Semua Data Siswa?",
+      subtitle: "Tindakan permanen dan tidak dapat dibatalkan",
+      message: "Apakah Anda yakin ingin menghapus seluruh data siswa beserta nilai rapor dan PSAJ?",
+      type: "warning",
+      confirmText: "Lanjutkan",
+      cancelText: "Batal",
+      onConfirm: function () {
+        window.showConfirmModal({
+          title: "Konfirmasi Terakhir",
+          subtitle: "Semua data siswa akan hilang permanen",
+          message: "Data yang sudah dihapus tidak dapat dikembalikan. Yakin ingin mengosongkan seluruh data siswa?",
+          type: "danger",
+          confirmText: "Ya, Hapus Semua",
+          cancelText: "Batal",
+          onConfirm: function () {
+            tableBody.innerHTML = "";
+            loadingRow.style.display = "";
 
-        fetch(apiUrl, {
-          method: "POST",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
-          body: JSON.stringify({ action: "delete_all" }),
-        })
-          .then(function (res) {
-            return res.json();
-          })
-          .then(function (data) {
-            if (data.success) {
-              alert("Sukses: Semua data siswa berhasil dikosongkan.");
-              // Reload table and stats
-              loadSiswa();
-            } else {
-              alert("Gagal: " + (data.error || "Terjadi kesalahan"));
-              loadSiswa();
-            }
-          })
-          .catch(function (err) {
-            alert("Error: " + err.message);
-            loadSiswa();
-          });
+            fetch(apiUrl, {
+              method: "POST",
+              cache: "no-store",
+              headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
+              body: JSON.stringify({ action: "delete_all" }),
+            })
+              .then(function (res) {
+                return res.json();
+              })
+              .then(function (data) {
+                loadSiswa();
+                if (data.success) {
+                  window.showNotifyModal({
+                    title: "Data Berhasil Dikosongkan",
+                    message: "Semua data siswa telah dihapus dari sistem.",
+                    type: "success"
+                  });
+                } else {
+                  window.showNotifyModal({
+                    title: "Gagal Menghapus Data",
+                    message: data.error || "Terjadi kesalahan saat menghapus data.",
+                    type: "error"
+                  });
+                }
+              })
+              .catch(function (err) {
+                loadSiswa();
+                window.showNotifyModal({
+                  title: "Terjadi Kesalahan",
+                  message: "Gagal menghubungi server: " + err.message,
+                  type: "error"
+                });
+              });
+          }
+        });
       }
-    }
+    });
   };
 });

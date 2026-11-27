@@ -16,8 +16,14 @@ header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
 
+$waktuPengumuman = get_setting('waktu_pengumuman', WAKTU_PENGUMUMAN_DEFAULT);
+$serverTimestamp = time();
+$targetTimestamp = strtotime($waktuPengumuman);
+
 echo json_encode([
-    'waktu_pengumuman' => get_setting('waktu_pengumuman', WAKTU_PENGUMUMAN_DEFAULT),
+    'waktu_pengumuman' => $waktuPengumuman,
     'tahun_ajaran' => get_setting('tahun_ajaran', TAHUN_AJARAN_DEFAULT),
-    'server_time' => date('Y-m-d H:i:s')
+    'server_time' => date('Y-m-d H:i:s', $serverTimestamp),
+    'server_timestamp' => $serverTimestamp,
+    'target_timestamp' => $targetTimestamp !== false ? $targetTimestamp : null
 ]);

@@ -26,11 +26,13 @@ class HomeController
 
         $data = null;
         $error = null;
+        $submittedNisn = '';
         $isPost = ($_SERVER['REQUEST_METHOD'] === 'POST');
 
         // Proses form cek kelulusan
         if (!$showTimer && $isPost && isset($_POST['nisn'], $_POST['captcha_answer'])) {
-            $nisn = $_POST['nisn'];
+            $nisn = trim((string)$_POST['nisn']);
+            $submittedNisn = $nisn;
             $answer = (int)$_POST['captcha_answer'];
             $expected = isset($_SESSION['captcha_answer']) ? (int)$_SESSION['captcha_answer'] : null;
 

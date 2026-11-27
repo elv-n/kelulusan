@@ -96,23 +96,43 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function showStatus(message, type) {
-        var colors = {
-            success: 'bg-green-50 border border-green-200 text-green-700',
-            error: 'bg-red-50 border border-red-200 text-red-700'
-        };
+    var statusHideTimer = null;
+    var statusFadeTimer = null;
 
-        statusEl.className = 'mt-4 px-4 py-3 rounded-lg text-sm font-medium ' + (colors[type] || colors.error);
-        statusEl.textContent = message;
+    function showStatus(message, type) {
+        var isSuccess = type === 'success';
+        var boxClass = isSuccess
+            ? 'bg-primary-50 border-primary-200 text-primary-900'
+            : 'bg-red-50 border-red-200 text-red-900';
+        var iconClass = isSuccess ? 'text-primary-700' : 'text-red-700';
+        var iconSvg = isSuccess
+            ? '<svg class="w-5 h-5 shrink-0 mt-0.5 ' + iconClass + '" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+            : '<svg class="w-5 h-5 shrink-0 mt-0.5 ' + iconClass + '" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+
+        if (statusHideTimer) clearTimeout(statusHideTimer);
+        if (statusFadeTimer) clearTimeout(statusFadeTimer);
+
+        statusEl.setAttribute('role', isSuccess ? 'status' : 'alert');
+        statusEl.innerHTML = '';
+
+        var alertBox = document.createElement('div');
+        alertBox.className = 'px-4 py-3 rounded-lg border text-sm font-medium flex items-start gap-2.5 ' + boxClass;
+        alertBox.innerHTML = iconSvg;
+
+        var msgSpan = document.createElement('span');
+        msgSpan.textContent = message;
+        alertBox.appendChild(msgSpan);
+
+        statusEl.appendChild(alertBox);
         statusEl.style.display = 'block';
         statusEl.style.opacity = '1';
         statusEl.style.transform = 'none';
 
-        setTimeout(function () {
+        statusFadeTimer = setTimeout(function () {
             statusEl.style.transition = 'opacity 0.4s, transform 0.4s';
             statusEl.style.opacity = '0';
             statusEl.style.transform = 'translateY(-10px)';
-            setTimeout(function () {
+            statusHideTimer = setTimeout(function () {
                 statusEl.style.display = 'none';
                 statusEl.style.opacity = '1';
                 statusEl.style.transform = 'none';

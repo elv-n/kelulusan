@@ -27,11 +27,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ── Hapus semua data ──
     if (isset($input['action']) && $input['action'] === 'delete_all') {
-        if ($conn->query("TRUNCATE TABLE data_siswa")) {
+        $conn->begin_transaction();
+        try {
+            $conn->query("DELETE FROM nilai_rapor");
+            $conn->query("DELETE FROM nilai_psaj");
+            $conn->query("DELETE FROM data_siswa");
+            $conn->commit();
             echo json_encode(['success' => true, 'message' => 'Semua data siswa berhasil dihapus']);
-        } else {
+        } catch (Throwable $e) {
+            $conn->rollback();
             http_response_code(500);
-            echo json_encode(['success' => false, 'error' => 'Gagal menghapus data: ' . $conn->error]);
+            echo json_encode(['success' => false, 'error' => 'Gagal menghapus data: ' . $e->getMessage()]);
         }
         exit;
     }

@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $conn->begin_transaction();
         try {
-            $stmt = $conn->prepare("UPDATE skl_mapel SET urutan = ? WHERE id = ?");
+            $stmt = $conn->prepare("UPDATE master_mapel SET urutan = ? WHERE id = ?");
             foreach ($ids as $index => $id) {
                 $urutan = $index + 1;
                 $stmt->bind_param("ii", $urutan, $id);

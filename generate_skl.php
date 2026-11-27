@@ -15,9 +15,25 @@ if (empty($nisn) && empty($kelas)) {
     die("NISN atau Kelas tidak ditentukan.");
 }
 
-// Fetch Settings
-$resSettings = $conn->query("SELECT * FROM skl_settings WHERE id=1");
-$settings = $resSettings->fetch_assoc();
+// Initialize NilaiService & Fetch Settings
+$nilaiService = new NilaiService($conn);
+$settings = $nilaiService->getSettings();
+$tpl = $nilaiService->getDocumentTemplates();
+
+$isPreviewEmbed = !empty($_POST['preview_embed']) || !empty($_GET['embed']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['preview_tpl']) && is_array($_POST['preview_tpl'])) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!empty($_SESSION['user_id'])) {
+        $allowedKeys = $nilaiService->getDefaultDocumentTemplates();
+        foreach ($_POST['preview_tpl'] as $k => $v) {
+            if (array_key_exists($k, $allowedKeys)) {
+                $tpl[$k] = trim((string)$v);
+            }
+        }
+    }
+}
 
 // Fetch Students
 $siswaList = [];
@@ -26,24 +42,18 @@ if (!empty($nisn)) {
     $stmtSiswa->bind_param("s", $nisn);
     $stmtSiswa->execute();
     $siswaList = $stmtSiswa->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtSiswa->close();
 } else if (!empty($kelas)) {
     $stmtSiswa = $conn->prepare("SELECT * FROM data_siswa WHERE kelas = ? AND status_kelulusan = 'LULUS' ORDER BY nama ASC");
     $stmtSiswa->bind_param("s", $kelas);
     $stmtSiswa->execute();
     $siswaList = $stmtSiswa->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtSiswa->close();
 }
 
 if (empty($siswaList)) {
     die("Data siswa tidak ditemukan atau tidak ada siswa yang LULUS di kelas tersebut.");
 }
-
-// Prepare statement for grades
-$stmtNilai = $conn->prepare("
-    SELECT m.nama_mapel, m.kategori, n.nilai 
-    FROM skl_mapel m 
-    LEFT JOIN skl_nilai n ON m.id = n.mapel_id AND n.nisn = ?
-    ORDER BY m.urutan ASC
-");
 
 // formatTanggalIndo() is loaded from app/helpers/functions.php via bootstrap
 ?>
@@ -284,27 +294,17 @@ $stmtNilai = $conn->prepare("
 </head>
 
 <body>
-    <button class="no-print no-print-btn" onclick="window.print()">Cetak SKL</button>
+    <?php if (!$isPreviewEmbed): ?>
+        <button class="no-print no-print-btn" onclick="window.print()">Cetak SKL</button>
+    <?php endif; ?>
 
     <?php
     $totalSiswa = count($siswaList);
     foreach ($siswaList as $index => $siswa):
-        // Fetch Grades
-        $stmtNilai->bind_param("s", $siswa['nisn']);
-        $stmtNilai->execute();
-        $gradesRows = $stmtNilai->get_result()->fetch_all(MYSQLI_ASSOC);
-
-        $grades = ['Umum' => [], 'Kejuruan' => [], 'Muatan Lokal' => []];
-        $totalNilai = 0;
-        $countNilai = 0;
-        foreach ($gradesRows as $row) {
-            $grades[$row['kategori']][] = $row;
-            if ($row['nilai'] !== null) {
-                $totalNilai += $row['nilai'];
-                $countNilai++;
-            }
-        }
-        $rataRata = $countNilai > 0 ? $totalNilai / $countNilai : 0;
+        // Olah nilai SKL otomatis dari nilai sumber (S1-S6 + PSAJ)
+        $processed = $nilaiService->getNilaiSiswaProcessed($siswa);
+        $grades = $processed['grouped'];
+        $rataRata = $processed['rata_rata_skl'];
         $isLast = ($index === $totalSiswa - 1);
     ?>
 
@@ -313,24 +313,24 @@ $stmtNilai = $conn->prepare("
             <div class="kop-surat">
                 <img src="logo_jateng.png" class="kop-logo" alt="Logo Jateng">
                 <div class="kop-text">
-                    <p class="kop-pemerintah">PEMERINTAH PROVINSI JAWA TENGAH</p>
-                    <p class="kop-sekolah">DINAS PENDIDIKAN</p>
-                    <p class="kop-sekolah">SEKOLAH MENENGAH KEJURUAN </p>
-                    <p class="kop-sekolah">NEGERI 1 WADASLINTANG</p>
-                    <p class="kop-alamat">Jalan Somogede Kilometer 0,3 Trimulyo, Wadaslintang, Wonosobo, Jawa Tengah</p>
-                    <p class="kop-alamat">Kode Pos 56365, Telepon 0286- 5802211 Faksimile 0286- 5802211</p>
-                    <p class="kop-alamat">laman: https://smkn1wadaslintang.sch.id. Pos-el: smkn1.wadaslintang@yahoo.com</p>
+                    <p class="kop-pemerintah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_1'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_2'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_3'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_4'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_1'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_2'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_3'], $settings)) ?></p>
                 </div>
                 <img src="logo_sekolah.png" class="kop-logo" alt="Logo Sekolah">
             </div>
 
             <div class="title">
-                <h3>SURAT KETERANGAN LULUS</h3>
-                <p>Nomor: <?= htmlspecialchars($siswa['nomor_skl'] ?? '400.3.11.1/............') ?></p>
+                <h3><?= htmlspecialchars($nilaiService->renderDocText($tpl['skl_judul'], $settings)) ?></h3>
+                <p><?= htmlspecialchars(trim($nilaiService->renderDocText($tpl['skl_prefix_nomor'], $settings))) ?> <?= htmlspecialchars($nilaiService->formatNomorSkl($siswa, $settings)) ?></p>
             </div>
 
             <div class="content">
-                <p align="justify">Yang bertanda tangan di bawah ini, Kepala <?= htmlspecialchars($settings['nama_sekolah']) ?> <?= htmlspecialchars($settings['kota_kabupaten']) ?>, Provinsi Jawa Tengah menerangkan bahwa:</p>
+                <p align="justify"><?= htmlspecialchars($nilaiService->renderDocText($tpl['skl_paragraf_pembuka'], $settings)) ?></p>
 
                 <table class="info-table">
                     <tr>
@@ -385,7 +385,7 @@ $stmtNilai = $conn->prepare("
                     </tr>
                 </table>
 
-                <p align="justify">Dinyatakan <b>LULUS</b> dari Satuan Pendidikan berdasarkan kriteria kelulusan <?= htmlspecialchars($settings['nama_sekolah']) ?> <?= htmlspecialchars($settings['kota_kabupaten']) ?> Tahun Ajaran <?= htmlspecialchars($settings['tahun_ajaran']) ?>, dengan nilai sebagai berikut :</p>
+                <p align="justify"><?= preg_replace('/\bLULUS\b/', '<b>LULUS</b>', htmlspecialchars($nilaiService->renderDocText($tpl['skl_paragraf_kelulusan'], $settings))) ?></p>
 
                 <table class="grades-table">
                     <thead>
@@ -398,26 +398,31 @@ $stmtNilai = $conn->prepare("
                     <tbody>
                         <?php
                         $no = 1;
-                        foreach (['Umum', 'Kejuruan', 'Muatan Lokal'] as $kat):
+                        $sklKatLabels = [
+                            'Umum' => $tpl['skl_label_kat_umum'],
+                            'Kejuruan' => $tpl['skl_label_kat_kejuruan'],
+                            'Muatan Lokal' => $tpl['skl_label_kat_mulok'],
+                        ];
+                        foreach ($sklKatLabels as $kat => $katLabel):
                             if (!empty($grades[$kat])):
                         ?>
                                 <tr class="cat-row">
-                                    <td colspan="3"><?= $kat === 'Muatan Lokal' ? '' : 'Mata Pelajaran ' ?><?= $kat ?></td>
+                                    <td colspan="3"><?= htmlspecialchars($nilaiService->renderDocText($katLabel, $settings)) ?></td>
                                 </tr>
                                 <?php foreach ($grades[$kat] as $g): ?>
                                     <tr>
                                         <td align="center" valign="top"><?= $no++ ?>.</td>
                                         <td>
-                                            <?php if ($g['nama_mapel'] === 'Seni Rupa'): ?>
-                                                Seni dan Budaya<br>
-                                                <span>Seni Rupa</span>
+                                            <?php if (!empty($g['parent_label'])): ?>
+                                                <?= htmlspecialchars($g['parent_label']) ?><br>
+                                                <span><?= htmlspecialchars($g['nama_mapel']) ?></span>
                                             <?php else: ?>
                                                 <?= htmlspecialchars($g['nama_mapel']) ?>
                                             <?php endif; ?>
                                         </td>
                                         <td align="center" valign="top">
-                                            <?php if ($g['nama_mapel'] === 'Seni Rupa'): ?><br><?php endif; ?>
-                                            <?= $g['nilai'] !== null ? number_format($g['nilai'], 2, ',', '.') : '-' ?>
+                                            <?php if (!empty($g['parent_label'])): ?><br><?php endif; ?>
+                                            <?= $g['nilai_skl'] !== null ? number_format($g['nilai_skl'], 2, ',', '.') : '-' ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -426,25 +431,25 @@ $stmtNilai = $conn->prepare("
                         endforeach;
                         ?>
                         <tr class="cat-row">
-                            <td colspan="2" align="center">Rata-rata</td>
+                            <td colspan="2" align="center"><?= htmlspecialchars($nilaiService->renderDocText($tpl['skl_label_rata_rata'], $settings)) ?></td>
                             <td align="center"><?= number_format($rataRata, 2, ',', '.') ?></td>
                         </tr>
                     </tbody>
                 </table>
 
-                <p align="justify">Surat Keterangan Lulus ini berlaku sementara sampai dengan diterbitkannya Ijazah Tahun Ajaran <?= htmlspecialchars($settings['tahun_ajaran']) ?>, untuk menjadikan maklum bagi yang berkepentingan.</p>
+                <p align="justify"><?= htmlspecialchars($nilaiService->renderDocText($tpl['skl_paragraf_penutup'], $settings)) ?></p>
 
                 <div class="footer">
                     <div style="flex: 1;"></div> <!-- Empty space to push photo box to center-left -->
                     <div>
-                        <div class="photo-box">Foto 3x4</div>
+                        <div class="photo-box"><?= htmlspecialchars($nilaiService->renderDocText($tpl['skl_label_foto'], $settings)) ?></div>
                     </div>
                     <div class="signature">
                         <p><?= htmlspecialchars($settings['kota_kabupaten']) ?>, <?= formatTanggalIndo($settings['tanggal_skl']) ?></p>
-                        <p>Kepala <?= htmlspecialchars($settings['nama_sekolah']) ?></p>
+                        <p><?= htmlspecialchars($nilaiService->renderDocText($tpl['ttd_jabatan'], $settings)) ?></p>
                         <div class="sig-space"></div>
                         <p><strong><?= htmlspecialchars($settings['kepala_sekolah']) ?></strong></p>
-                        <p>NIP <?= htmlspecialchars($settings['nip_kepala_sekolah']) ?></p>
+                        <p><?= htmlspecialchars($nilaiService->renderDocText($tpl['ttd_label_nip'], $settings)) ?> <?= htmlspecialchars($settings['nip_kepala_sekolah']) ?></p>
                     </div>
                 </div>
             </div>

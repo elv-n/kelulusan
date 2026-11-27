@@ -15,9 +15,25 @@ if (empty($nisn) && empty($kelas)) {
     die("NISN atau Kelas tidak ditentukan.");
 }
 
-// Fetch Settings
-$resSettings = $conn->query("SELECT * FROM skl_settings WHERE id=1");
-$settings = $resSettings->fetch_assoc();
+// Initialize NilaiService & Fetch Settings
+$nilaiService = new NilaiService($conn);
+$settings = $nilaiService->getSettings();
+$tpl = $nilaiService->getDocumentTemplates();
+
+$isPreviewEmbed = !empty($_POST['preview_embed']) || !empty($_GET['embed']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['preview_tpl']) && is_array($_POST['preview_tpl'])) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!empty($_SESSION['user_id'])) {
+        $allowedKeys = $nilaiService->getDefaultDocumentTemplates();
+        foreach ($_POST['preview_tpl'] as $k => $v) {
+            if (array_key_exists($k, $allowedKeys)) {
+                $tpl[$k] = trim((string)$v);
+            }
+        }
+    }
+}
 
 // Fetch Students
 $siswaList = [];
@@ -26,29 +42,18 @@ if (!empty($nisn)) {
     $stmtSiswa->bind_param("s", $nisn);
     $stmtSiswa->execute();
     $siswaList = $stmtSiswa->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtSiswa->close();
 } else if (!empty($kelas)) {
     $stmtSiswa = $conn->prepare("SELECT * FROM data_siswa WHERE kelas = ? AND status_kelulusan = 'LULUS' ORDER BY nama ASC");
     $stmtSiswa->bind_param("s", $kelas);
     $stmtSiswa->execute();
     $siswaList = $stmtSiswa->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtSiswa->close();
 }
 
 if (empty($siswaList)) {
     die("Data siswa tidak ditemukan atau tidak ada siswa yang LULUS di kelas tersebut.");
 }
-
-// Prepare statement for grades
-$stmtNilai = $conn->prepare("
-    SELECT 
-        m.nama_mapel, 
-        m.kategori, 
-        n.nilai_psaj,
-        s.s1, s.s2, s.s3, s.s4, s.s5, s.s6
-    FROM skl_mapel m 
-    LEFT JOIN skl_nilai n ON m.id = n.mapel_id AND n.nisn = ?
-    LEFT JOIN skl_nilai_semester s ON m.id = s.mapel_id AND s.nisn = ?
-    ORDER BY m.urutan ASC
-");
 
 // formatTanggalIndo() and formatNilai() are loaded from app/helpers/functions.php via bootstrap
 ?>
@@ -59,7 +64,7 @@ $stmtNilai = $conn->prepare("
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transkrip - <?= empty($kelas) ? htmlspecialchars($siswaList[0]['nama']) : htmlspecialchars($kelas) ?></title>
+    <title>Transkrip Industri - <?= empty($kelas) ? htmlspecialchars($siswaList[0]['nama']) : htmlspecialchars($kelas) ?></title>
     <style>
         body {
             font-family: Arial, Helvetica, sans-serif;
@@ -114,41 +119,40 @@ $stmtNilai = $conn->prepare("
             justify-content: space-between;
             border-bottom: 3.5px solid #000;
             padding-bottom: 2px;
-            margin-bottom: 10px;
+            margin-bottom: 12px;
         }
 
         .kop-logo {
-            width: 80px;
+            width: 85px;
             height: auto;
         }
 
         .kop-text {
             text-align: center;
             flex-grow: 1;
+            padding: 0 5px;
         }
 
         .kop-text p {
             margin: 0;
             line-height: 1.1;
-            font-weight: bold;
+            color: #000;
+            white-space: nowrap;
         }
 
         .kop-pemerintah {
-            font-size: 11pt;
-            font-weight: normal !important;
-        }
-
-        .kop-dinas {
-            font-size: 11pt;
-            font-weight: normal !important;
+            font-size: 12pt;
+            font-weight: 400;
         }
 
         .kop-sekolah {
-            font-size: 14pt;
+            font-size: 15pt;
+            font-weight: 700;
         }
 
         .kop-alamat {
-            font-size: 8pt;
+            font-size: 9pt;
+            font-weight: 700;
             margin-top: 3px !important;
         }
 
@@ -253,20 +257,16 @@ $stmtNilai = $conn->prepare("
 </head>
 
 <body>
-    <button class="no-print no-print-btn" onclick="window.print()">Cetak Transkrip</button>
+    <?php if (!$isPreviewEmbed): ?>
+        <button class="no-print no-print-btn" onclick="window.print()">Cetak Transkrip Industri</button>
+    <?php endif; ?>
 
     <?php
     $totalSiswa = count($siswaList);
     foreach ($siswaList as $index => $siswa):
-        // Fetch Grades per student
-        $stmtNilai->bind_param("ss", $siswa['nisn'], $siswa['nisn']);
-        $stmtNilai->execute();
-        $gradesRows = $stmtNilai->get_result()->fetch_all(MYSQLI_ASSOC);
-
-        $grades = ['Umum' => [], 'Kejuruan' => [], 'Muatan Lokal' => []];
-        foreach ($gradesRows as $row) {
-            $grades[$row['kategori']][] = $row;
-        }
+        // Olah nilai sumber untuk Transkrip (S1-S6 + N_PSAJ)
+        $processed = $nilaiService->getNilaiSiswaProcessed($siswa);
+        $grades = $processed['grouped'];
         $isLast = ($index === $totalSiswa - 1);
     ?>
 
@@ -275,19 +275,19 @@ $stmtNilai = $conn->prepare("
             <div class="kop-surat">
                 <img src="logo_jateng.png" class="kop-logo" alt="Logo Jateng">
                 <div class="kop-text">
-                    <p class="kop-pemerintah">PEMERINTAH PROVINSI JAWA TENGAH</p>
-                    <p class="kop-sekolah">DINAS PENDIDIKAN</p>
-                    <p class="kop-sekolah">SEKOLAH MENENGAH KEJURUAN </p>
-                    <p class="kop-sekolah">NEGERI 1 WADASLINTANG</p>
-                    <p class="kop-alamat">Jalan Somogede Kilometer 0,3 Trimulyo, Wadaslintang, Wonosobo, Jawa Tengah</p>
-                    <p class="kop-alamat">Kode Pos 56365, Telepon 0286- 5802211 Faksimile 0286- 5802211</p>
-                    <p class="kop-alamat">laman: https://smkn1wadaslintang.sch.id. Pos-el: smkn1.wadaslintang@yahoo.com</p>
+                    <p class="kop-pemerintah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_1'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_2'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_3'], $settings)) ?></p>
+                    <p class="kop-sekolah"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_baris_4'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_1'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_2'], $settings)) ?></p>
+                    <p class="kop-alamat"><?= htmlspecialchars($nilaiService->renderDocText($tpl['kop_alamat_3'], $settings)) ?></p>
                 </div>
                 <img src="logo_sekolah.png" class="kop-logo" alt="Logo Sekolah">
             </div>
 
             <div class="title">
-                <h3>TRANSKRIP NILAI</h3>
+                <h3><?= htmlspecialchars($nilaiService->renderDocText($tpl['ind_judul'], $settings)) ?></h3>
             </div>
 
             <div class="identity-container">
@@ -311,7 +311,7 @@ $stmtNilai = $conn->prepare("
                     <tr>
                         <td>Bidang Keahlian</td>
                         <td>:</td>
-                        <td><?= htmlspecialchars(get_bidang_keahlian($siswa['program_keahlian'])) ?></td>
+                        <td><?= htmlspecialchars(get_bidang_keahlian($siswa['program_keahlian'], $conn)) ?></td>
                     </tr>
                     <tr>
                         <td>Program Keahlian</td>
@@ -332,7 +332,7 @@ $stmtNilai = $conn->prepare("
                         <th rowspan="2" width="30">NO</th>
                         <th rowspan="2">MATA PELAJARAN</th>
                         <th colspan="6">SEMESTER</th>
-                        <th rowspan="2" width="60">*) N_PSAJ</th>
+                        <th rowspan="2" width="60"><?= htmlspecialchars($nilaiService->renderDocText($tpl['ind_header_psaj'], $settings)) ?></th>
                     </tr>
                     <tr>
                         <th width="30">I</th>
@@ -347,32 +347,33 @@ $stmtNilai = $conn->prepare("
                     <?php
                     $no = 1;
                     $catNames = [
-                        'Umum' => 'Mata Pelajaran Umum',
-                        'Kejuruan' => 'Mata Pelajaran Kejuruan',
-                        'Muatan Lokal' => 'Muatan Lokal'
+                        'Umum' => $tpl['ind_label_kat_umum'],
+                        'Kejuruan' => $tpl['ind_label_kat_kejuruan'],
+                        'Muatan Lokal' => $tpl['ind_label_kat_mulok'],
                     ];
                     foreach ($catNames as $katKey => $katTitle):
                         if (!empty($grades[$katKey])):
                     ?>
                             <tr class="cat-row">
-                                <td colspan="9"><?= $katTitle ?></td>
+                                <td colspan="9"><?= htmlspecialchars($nilaiService->renderDocText($katTitle, $settings)) ?></td>
                             </tr>
                             <?php foreach ($grades[$katKey] as $g): ?>
                                 <tr>
                                     <td align="center"><?= $no++ ?></td>
                                     <td><?= htmlspecialchars($g['nama_mapel']) ?></td>
                                     <?php for ($i = 1; $i <= 6; $i++):
-                                        $val = $g['s' . $i];
-                                        $isEmpty = ($val === null || $val === '');
+                                        $isActiveSem = in_array($i, $g['semesters_aktif'], true);
+                                        $val = $isActiveSem ? $g['rapor'][$i] : null;
+                                        $isEmpty = (!$isActiveSem || $val === null || $val === '');
                                     ?>
                                         <td align="center" class="<?= $isEmpty ? 'empty-cell' : '' ?>">
-                                            <?= formatNilai($val) ?>
+                                            <?= $isEmpty ? '' : formatNilai($val) ?>
                                         </td>
                                     <?php endfor;
-                                    $valPsaj = $g['nilai_psaj'];
+                                    $valPsaj = $g['nilai_psaj_transkrip'];
                                     $isPsajEmpty = ($valPsaj === null || $valPsaj === '');
                                     ?>
-                                    <td align="center" class="<?= $isPsajEmpty ? 'empty-cell' : '' ?>"><?= formatNilai($valPsaj) ?></td>
+                                    <td align="center" class="<?= $isPsajEmpty ? 'empty-cell' : '' ?>"><?= $isPsajEmpty ? '' : formatNilai($valPsaj) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                     <?php
@@ -382,15 +383,16 @@ $stmtNilai = $conn->prepare("
                 </tbody>
             </table>
 
-            <p style="font-size: 8pt; margin-top: 5px;">*) N_PSAJ (Nilai Penilaian Sumatif Akhir Jenjang)</p>
+            <p style="font-size: 8pt; margin-top: 5px;"><?= htmlspecialchars($nilaiService->renderDocText($tpl['ind_catatan_kaki'], $settings)) ?></p>
 
             <div class="footer">
                 <div class="signature">
-                    <p><?= htmlspecialchars($settings['kota_kabupaten']) ?>, <?= formatTanggalIndo($settings['tanggal_skl']) ?></p>
-                    <p>Kepala <?= htmlspecialchars($settings['nama_sekolah']) ?></p>
+                    <?php $tglTtdIndustri = !empty($settings['tanggal_transkrip_industri']) ? $settings['tanggal_transkrip_industri'] : $settings['tanggal_skl']; ?>
+                    <p><?= htmlspecialchars($settings['kota_kabupaten']) ?>, <?= formatTanggalIndo($tglTtdIndustri) ?></p>
+                    <p><?= htmlspecialchars($nilaiService->renderDocText($tpl['ttd_jabatan'], $settings)) ?></p>
                     <div class="sig-space"></div>
                     <p><strong><?= htmlspecialchars($settings['kepala_sekolah']) ?></strong></p>
-                    <p>NIP <?= htmlspecialchars($settings['nip_kepala_sekolah']) ?></p>
+                    <p><?= htmlspecialchars($nilaiService->renderDocText($tpl['ttd_label_nip'], $settings)) ?> <?= htmlspecialchars($settings['nip_kepala_sekolah']) ?></p>
                 </div>
             </div>
         </div>

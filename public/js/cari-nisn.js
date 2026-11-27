@@ -51,16 +51,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // --- Auto-fade Alert ---
+    // --- Auto-fade Error Alert ---
     var alertElement = document.getElementById('alertMessage');
-    if (alertElement && alertElement.classList.contains('text-red-700')) {
+    if (alertElement && alertElement.dataset.alertType === 'error') {
         setTimeout(function () {
             alertElement.style.transition = "opacity 0.5s, transform 0.5s";
             alertElement.style.opacity = "0";
-            alertElement.style.transform = "translateY(-20px)";
+            alertElement.style.transform = "translateY(-10px)";
             setTimeout(function () {
                 alertElement.remove();
             }, 500);
-        }, 3000);
+        }, 5000);
     }
 });
