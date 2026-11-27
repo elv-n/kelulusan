@@ -1,14 +1,15 @@
-# 🎓 Sistem Informasi Kelulusan (SIKEL)
+# Sistem Informasi Kelulusan
 
-![Project Preview](kelulusan_preview_1778121113422.png)
+<img width="1162" height="708" alt="2026-05-07_093455" src="https://github.com/user-attachments/assets/cc34cc3d-a85b-4107-84ef-05e660c8e08d" />
+
 
 **Sistem Informasi Kelulusan** adalah platform berbasis web yang dirancang untuk memfasilitasi pengumuman hasil kelulusan siswa secara online, aman, dan efisien. Aplikasi ini dilengkapi dengan fitur penghitungan mundur (countdown), verifikasi keamanan, serta pembuatan dokumen otomatis seperti SKL (Surat Keterangan Lulus) dan Transkrip Nilai.
 
 ---
 
-## ✨ Fitur Utama
+## Fitur Utama
 
-### 🏢 Panel Admin
+### Panel Admin
 - **Dashboard Modern**: Statistik cepat data siswa dan status kelulusan.
 - **Manajemen Data Siswa**: CRUD (Create, Read, Update, Delete) data siswa dengan mudah.
 - **Import/Export Excel**: Integrasi dengan `PhpSpreadsheet` untuk mempermudah pemrosesan data massal.
@@ -16,7 +17,7 @@
 - **Urutan Mapel Dinamis**: Fitur drag-and-drop untuk mengatur urutan mata pelajaran pada dokumen cetak.
 - **Kontrol Pengumuman**: Pengaturan waktu pengumuman yang dapat disesuaikan (Real-time countdown).
 
-### 🎓 Halaman Publik (Siswa)
+### Halaman Publik (Siswa)
 - **Countdown Timer**: Menampilkan waktu mundur hingga detik-detik pengumuman.
 - **Cek Kelulusan Cepat**: Siswa hanya perlu memasukkan NISN untuk melihat hasil.
 - **Keamanan Captcha**: Sistem Math-Captcha untuk mencegah bot dan akses yang tidak diinginkan.
@@ -24,7 +25,7 @@
 
 ---
 
-## 🛠️ Teknologi yang Digunakan
+## Teknologi yang Digunakan
 
 | Komponen | Teknologi |
 | --- | --- |
@@ -36,7 +37,7 @@
 
 ---
 
-## 🚀 Instalasi
+## Instalasi
 
 1. **Clone Repositori**
    ```bash
@@ -62,18 +63,6 @@
 
 ---
 
-## 📸 Tampilan
-
-| Halaman Depan | Panel Dashboard |
-| --- | --- |
-| *Menampilkan Countdown* | *Manajemen Data Siswa* |
-
----
-
-## 📜 Lisensi
+## Lisensi
 
 Project ini dikembangkan untuk mempermudah proses administrasi sekolah. Silakan digunakan dan dikembangkan lebih lanjut sesuai kebutuhan.
-
----
-
-**Dikembangkan dengan ❤️ untuk SMK Negeri 1 Wadaslintang**
